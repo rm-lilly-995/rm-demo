@@ -1,0 +1,379 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  SUPER_ADMIN
+}
+
+model User {
+  id            String     @id @default(cuid())
+  name          String?
+  email         String?    @unique
+  phone         String?
+  password      String? // For credentials login
+  role          UserRole   @default(USER)
+  emailVerified DateTime?
+  image         String?
+  accounts      Account[]
+  sessions      Session[]
+  reviews       Review[]
+  cart          CartItem[]
+  orders        Order[]
+  wishlist      Wishlist[]
+  addresses     Address[]
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+}
+
+model Address {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String   // e.g., "Home" or "John Doe"
+  phone        String?   // Required per Cult Beauty
+  company      String?  // Optional
+  houseNumber  String?   // House Name/Number
+  addressLine1 String?   // Address 1
+  addressLine2 String?  // Address 2
+  city         String   // Town/City
+  county       String?  // County
+  postalCode   String   // Postcode
+  country      String   @default("United Kingdom")
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+}
+
+// Required models for Auth.js
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Category {
+  id            String        @id @default(cuid())
+  name          String        @unique
+  slug          String?        @unique
+  isActive      Boolean       @default(true) // For Active/Inactive toggle
+  bgColor       String        @default("#F3E8FF")
+  textColor     String        @default("#581C87")
+  thumbnail     String? // For the horizontal scroll bar image
+  type          String? // "TOOL", "ESSENTIAL", etc.
+  description   String?
+  subCategories SubCategory[] // New relation
+  products      Product[]
+  brands        Brand[]
+  offers        Offer[]
+  createdAt     DateTime      @default(now())
+  deletedAt     DateTime?
+}
+
+model SubCategory {
+  id         String        @id @default(cuid())
+  name       String
+  slug       String?       @unique
+  categoryId String
+  category   Category      @relation(fields: [categoryId], references: [id])
+  parentId   String?
+  parent     SubCategory?  @relation("SubCategoryTree", fields: [parentId], references: [id])
+  children   SubCategory[] @relation("SubCategoryTree")
+  depth      Int           @default(0)
+  isActive   Boolean       @default(true)
+  order      Int           @default(0)
+  products   Product[]
+  offers     Offer[]
+  createdAt  DateTime      @default(now())
+}
+
+model Brand {
+  id                    String     @id @default(cuid())
+  name                  String     @unique
+  slug                  String?    @unique @default(cuid())
+  logo                  String? // Small circular logo
+  offerImage            String? // Large background image for the card
+  offerText             String? // e.g., "Flat 20% Off"
+  offerColor            String? // Optional hex code for background
+  isFeatured            Boolean    @default(false)
+  isPromoted            Boolean    @default(false)
+  promotionCategoryIds  String[]   @default([])
+  promotionSubCategoryIds String[]  @default([])
+  categories            Category[]
+  products              Product[]
+  offers                Offer[]
+  createdAt             DateTime   @default(now())
+
+  @@index([slug]) // Adds performance for lookups
+  @@index([isFeatured])
+  @@index([isPromoted])
+}
+
+model Product {
+  id             String    @id @default(cuid())
+  name           String
+  description    String?   @db.Text
+  unit           String?   // e.g., "50g", "100ml"
+  shades         String[]  // Array of hex codes or names
+  price          Float
+  originalPrice  Float // Strikethrough price
+  discount       Int?       @default(0)
+  isDealOfTheDay Boolean    @default(false)
+  dealExpires    DateTime?
+  stockCount     Int       @default(0)
+  rating         Float     @default(0.0) // Added for Top Rated section
+  image          String // Main product image
+  images         String[]
+  isNew          Boolean   @default(true)
+  isTool         Boolean   @default(false) // Filter for this section
+  salesCount     Int       @default(0)
+  howToUse       String?   @db.Text
+  benefits       String?   @db.Text
+  ingredients    String?   @db.Text
+  // Tags to help filtering by collections (e.g., ['acne','anti-aging'])
+  concerns       String[]  @default([])
+  // Skin types this product is suitable for (e.g., ['dry','oily'])
+  skinTypes      String[]  @default([])
+  // Hair types applicable to this product (e.g., ['curly','frizzy'])
+  hairTypes      String[]  @default([])
+
+  // Relations
+  categoryId    String
+  category      Category     @relation(fields: [categoryId], references: [id])
+  subCategoryId String?
+  subCategory   SubCategory? @relation(fields: [subCategoryId], references: [id])
+
+  brandId String
+  brand   Brand  @relation(fields: [brandId], references: [id])
+
+  reviews Review[]
+
+  cartItems CartItem[]
+
+  orderItems OrderItem[]
+
+  wishlistedBy  Wishlist[]
+
+  variants      ProductVariant[]
+
+  @@index([categoryId])
+  @@index([subCategoryId])
+  @@index([brandId])
+  @@index([isTool])
+  @@index([isDealOfTheDay])
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+}
+
+model ProductVariant {
+  id            String   @id @default(cuid())
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  label         String   // e.g. "59ml", "1 Ltr", "250g"
+  value         Float    // numeric value e.g. 59, 1, 250
+  unit          String   // "ml" | "L" | "g" | "kg" | "oz" | "lb" | "pcs"
+  price         Float
+  originalPrice Float
+  discount      Int      @default(0)
+  stockCount    Int      @default(0)
+  isDefault     Boolean  @default(false)
+  order         Int      @default(0)
+  createdAt     DateTime @default(now())
+  
+  cartItems     CartItem[]
+  orderItems    OrderItem[]
+
+  @@index([productId])
+  @@index([isDefault])
+}
+
+model HeroSlider {
+  id        String   @id @default(cuid())
+  title     String?
+  subtitle  String?
+  image     String // The uploaded URL
+  mobileImage String?  // Essential for India (mobile-first)
+  bgColor   String   @default("bg-pink-600") // Tailwind class or Hex
+  isActive  Boolean  @default(true)
+  order     Int      @default(0)
+  link        String?   // Brand or Category link
+  priority    Int?      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Review {
+  id      String @id @default(cuid())
+  rating  Int
+  comment String @db.Text
+  imageUrls String[] @default([])
+
+  // Relation to User
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Relation to Product
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CartItem {
+  id            String         @id @default(cuid())
+  userId        String
+  productId     String
+  variantId     String?        
+  quantity      Int            @default(1)
+  unitPrice     Float?
+  originalPrice Float?
+  variantLabel  String?
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  cartKey String? @unique
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model Order {
+  id                String      @id @default(cuid())
+  userId            String
+  amount            Float
+  currency          String      @default("INR")
+  razorpayOrderId   String      @unique
+  razorpayPaymentId String?
+  razorpaySignature String?
+  status            String      @default("PENDING")
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  user              User        @relation(fields: [userId], references: [id])
+  items             OrderItem[]
+}
+
+model OrderItem {
+  id            String          @id @default(cuid())
+  orderId       String
+  order         Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId     String
+  product       Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variantId     String?
+  variant       ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  quantity      Int             @default(1)
+  unitPrice     Float
+  originalPrice Float?
+  variantLabel  String?
+  createdAt     DateTime        @default(now())
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model Wishlist {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId]) // Ensures a user can't wishlist the same product twice
+  @@index([userId])
+}
+
+model Promotion {
+  id               String   @id @default(cuid())
+  title            String
+  slug             String   @unique
+  bannerImage      String
+  
+  // Add this line
+  discountType     String   @default("PERCENT") // "PERCENT" or "FIXED"
+  
+  minDiscount      Int?
+  categoryIds      String[]
+  brandIds         String[]
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+}
+
+
+enum OfferDiscountType {
+  PERCENT
+  FIXED
+  PERCENT_FIXED
+}
+
+enum OfferStatus {
+  ACTIVE
+  SCHEDULED
+  EXPIRED
+  DRAFT
+}
+
+model Offer {
+  id             String            @id @default(cuid())
+  title          String
+  description    String?
+  slug           String            @unique
+  discountType   OfferDiscountType @default(PERCENT)
+  discountValue  Float
+  discountValueB Float
+  minOrderValue  Float?
+  minQuantity    Float?
+  maxDiscount    Float?
+  brandId        String?
+  brand          Brand?            @relation(fields: [brandId], references: [id])
+  categoryId     String?
+  category       Category?         @relation(fields: [categoryId], references: [id])
+  subCategoryId  String?
+  subCategory    SubCategory?      @relation(fields: [subCategoryId], references: [id])
+  startsAt       DateTime          @default(now())
+  expiresAt      DateTime?
+  status         OfferStatus       @default(ACTIVE)
+  bannerImage    String?
+  mobileBannerImage String?
+  badgeText      String?
+  badgeColor     String            @default("#E11D48")
+  displayOnHome  Boolean           @default(false)
+  displayOrder   Int               @default(0)
+  usageCount     Int               @default(0)
+  includeDescendants  Boolean      @default(true)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  deletedAt      DateTime?
+}
